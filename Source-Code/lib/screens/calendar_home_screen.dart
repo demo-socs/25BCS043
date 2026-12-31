@@ -689,7 +689,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: CustomScrollView(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: CustomScrollView(
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
@@ -708,6 +711,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: colors.onSurfaceVariant,
                                   fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -737,40 +742,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: _showCreateEvent,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Create event'),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _showAvailabilityFinder,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      icon: const Icon(Icons.auto_awesome_rounded),
-                      label: const Text('Find meeting availability'),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _reserveFocusSession,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      icon: const Icon(Icons.self_improvement_rounded),
-                      label: const Text('Reserve focus time'),
+                    _ResponsiveActionButtons(
+                      onCreate: _showCreateEvent,
+                      onFind: _showAvailabilityFinder,
+                      onFocus: _reserveFocusSession,
                     ),
                     const SizedBox(height: 24),
                     Text(
@@ -796,21 +771,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                         ),
                       )
                     else
-                      Column(
-                        children: [
-                          for (final item in todayOverview)
-                            _OverviewCard(
-                              item: item,
-                              label: 'Today',
-                            ),
-                          for (final item in upcomingOverview)
-                            _OverviewCard(
-                              item: item,
-                              label: _activityDateLabel(
-                                item.activity.date,
-                              ),
-                            ),
-                        ],
+                      _ResponsiveOverview(
+                        today: todayOverview,
+                        upcoming: upcomingOverview,
+                        dateLabel: _activityDateLabel,
                       ),
                     const SizedBox(height: 24),
                     SegmentedButton<_CalendarPeriod>(
@@ -937,6 +901,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       _WeekView(
                         selectedDate: _selectedDate,
                         activityDates: activityDates,
+                        weekStartsOnMonday:
+                            _appPreferences.weekStartsOnMonday,
+                        compactCalendar:
+                            _appPreferences.compactCalendar,
                         onSelectDate: _selectDate,
                         isSameDay: _isSameDay,
                       )
@@ -1084,10 +1052,17 @@ class _WeekView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final start =
-        selectedDate.subtract(Duration(days: selectedDate.weekday - 1));
+    final start = selectedDate.subtract(
+      Duration(
+        days: weekStartsOnMonday
+            ? selectedDate.weekday - 1
+            : selectedDate.weekday % 7,
+      ),
+    );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: EdgeInsets.symmetric(
+        vertical: compactCalendar ? 6 : 12,
+      ),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(24),
@@ -1474,6 +1449,121 @@ class _OverviewActivity {
 
   final _CalendarActivity activity;
   final DateTime start;
+}
+
+class _ResponsiveActionButtons extends StatelessWidget {
+  const _ResponsiveActionButtons({
+    required this.onCreate,
+    required this.onFind,
+    required this.onFocus,
+  });
+
+  final VoidCallback onCreate;
+  final VoidCallback onFind;
+  final VoidCallback onFocus;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final button = (VoidCallback onPressed, IconData icon,
+                String label, bool filled) =>
+            filled
+                ? FilledButton.icon(
+                    onPressed: onPressed,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    icon: Icon(icon),
+                    label: Text(label),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: onPressed,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    icon: Icon(icon),
+                    label: Text(label),
+                  );
+        if (constraints.maxWidth >= 700) {
+          return Row(
+            children: [
+              Expanded(
+                child: button(onCreate, Icons.add_rounded,
+                    'Create event', true),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: button(onFind, Icons.auto_awesome_rounded,
+                    'Find availability', false),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: button(onFocus, Icons.self_improvement_rounded,
+                    'Reserve focus time', false),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            button(onCreate, Icons.add_rounded, 'Create event', true),
+            const SizedBox(height: 12),
+            button(onFind, Icons.auto_awesome_rounded,
+                'Find meeting availability', false),
+            const SizedBox(height: 12),
+            button(onFocus, Icons.self_improvement_rounded,
+                'Reserve focus time', false),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ResponsiveOverview extends StatelessWidget {
+  const _ResponsiveOverview({
+    required this.today,
+    required this.upcoming,
+    required this.dateLabel,
+  });
+
+  final List<_OverviewActivity> today;
+  final List<_OverviewActivity> upcoming;
+  final String Function(DateTime) dateLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      for (final item in today) (item, 'Today'),
+      for (final item in upcoming)
+        (item, dateLabel(item.activity.date)),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 700) {
+          return Column(
+            children: [
+              for (final item in items)
+                _OverviewCard(item: item.$1, label: item.$2),
+            ],
+          );
+        }
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: (constraints.maxWidth - 10) / 2,
+                child: _OverviewCard(item: item.$1, label: item.$2),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _OverviewCard extends StatelessWidget {

@@ -85,26 +85,20 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
           seedColor: const Color(0xFF177B86),
           brightness: Brightness.dark,
         ),
-        themeMode: _appPreferences.themeMode == 'light'
-            ? ThemeMode.light
-            : _appPreferences.themeMode == 'dark'
-                ? ThemeMode.dark
-                : ThemeMode.system,
       ),
+      themeMode: _appPreferences.themeMode == 'light'
+          ? ThemeMode.light
+          : _appPreferences.themeMode == 'dark'
+              ? ThemeMode.dark
+              : ThemeMode.system,
       home: _showWelcome
           ? WelcomeScreen(
               onGetStarted: () => setState(() => _showWelcome = false),
             )
-          : Scaffold(
-              body: IndexedStack(
-                index: _selectedIndex,
-                children: destinations,
-              ),
-              bottomNavigationBar: NavigationBar(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: (index) =>
-                    setState(() => _selectedIndex = index),
-                destinations: const [
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 900;
+                final navigation = <NavigationDestination>[
                   NavigationDestination(
                     icon: Icon(Icons.calendar_month_outlined),
                     selectedIcon: Icon(Icons.calendar_month_rounded),
@@ -145,8 +139,47 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
                     selectedIcon: Icon(Icons.palette_rounded),
                     label: 'App settings',
                   ),
-                ],
-              ),
+                ];
+                final body = IndexedStack(
+                  index: _selectedIndex,
+                  children: destinations,
+                );
+                if (wide) {
+                  return Scaffold(
+                    body: Row(
+                      children: [
+                        NavigationRail(
+                          selectedIndex: _selectedIndex,
+                          onDestinationSelected: (index) =>
+                              setState(() => _selectedIndex = index),
+                          labelType: NavigationRailLabelType.all,
+                          destinations: navigation
+                              .map(
+                                (destination) =>
+                                    NavigationRailDestination(
+                                  icon: destination.icon,
+                                  selectedIcon: destination.selectedIcon,
+                                  label: Text(destination.label),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: body),
+                      ],
+                    ),
+                  );
+                }
+                return Scaffold(
+                  body: body,
+                  bottomNavigationBar: NavigationBar(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: (index) =>
+                        setState(() => _selectedIndex = index),
+                    destinations: navigation,
+                  ),
+                );
+              },
             ),
     );
   }
