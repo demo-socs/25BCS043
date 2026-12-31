@@ -195,7 +195,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => _EventForm(initialDate: _selectedDate),
+      builder: (context) => _EventForm(
+        initialDate: _selectedDate,
+        activities: _activities,
+      ),
     );
     if (result != null && mounted) {
       setState(() {
@@ -209,71 +212,73 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       );
     }
 
-    Future<void> _showAvailabilityFinder() async {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (context) => _AvailabilityFinder(
-          initialDate: _selectedDate,
-          activities: _activities,
-        ),
+  }
+
+  Future<void> _showAvailabilityFinder() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _AvailabilityFinder(
+        initialDate: _selectedDate,
+        activities: _activities,
+      ),
+    );
+  }
+
+  Future<void> _showEditEvent(int index) async {
+    final result = await showModalBottomSheet<_CalendarActivity>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _EventForm(
+        initialDate: _activities[index].date,
+        activity: _activities[index],
+        activities: _activities,
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _activities[index] = result;
+        _selectedDate = result.date;
+        _displayedMonth =
+            DateTime(result.date.year, result.date.month);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${result.title} updated.')),
       );
     }
+  }
 
-    Future<void> _showEditEvent(int index) async {
-      final result = await showModalBottomSheet<_CalendarActivity>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (context) => _EventForm(
-          initialDate: _activities[index].date,
-          activity: _activities[index],
+  Future<void> _deleteEvent(int index) async {
+    final activity = _activities[index];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove activity?'),
+        content: Text(
+          'Remove "${activity.title}" from your calendar?',
         ),
-      );
-      if (result != null && mounted) {
-        setState(() {
-          _activities[index] = result;
-          _selectedDate = result.date;
-          _displayedMonth =
-              DateTime(result.date.year, result.date.month);
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${result.title} updated.')),
-        );
-      }
-    }
-
-    Future<void> _deleteEvent(int index) async {
-      final activity = _activities[index];
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Remove activity?'),
-          content: Text(
-            'Remove "${activity.title}" from your calendar?',
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: const Text('Remove'),
-            ),
-          ],
-        ),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() => _activities.removeAt(index));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${activity.title} removed.')),
       );
-      if (confirmed == true && mounted) {
-        setState(() => _activities.removeAt(index));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${activity.title} removed.')),
-        );
-      }
     }
   }
 
@@ -1108,10 +1113,15 @@ class _CalendarActivity {
 }
 
 class _EventForm extends StatefulWidget {
-    const _EventForm({required this.initialDate, this.activity});
+    const _EventForm({
+      required this.initialDate,
+      required this.activities,
+      this.activity,
+    });
 
     final DateTime initialDate;
     final _CalendarActivity? activity;
+    final List<_CalendarActivity> activities;
 
     @override
     State<_EventForm> createState() => _EventFormState();
@@ -1470,6 +1480,28 @@ class _EventFormState extends State<_EventForm> {
       final endMinutes = _endTime.hour * 60 + _endTime.minute;
       if (endMinutes <= startMinutes) {
         setState(() => _error = 'End time must be after start time.');
+        return;
+      }
+      final conflicts = widget.activities.where((existing) {
+        if (existing == widget.activity) return false;
+        if (existing.date.year != _date.year ||
+            existing.date.month != _date.month ||
+            existing.date.day != _date.day) {
+          return false;
+        }
+        final existingStart =
+            existing.startTime.hour * 60 + existing.startTime.minute;
+        final existingEnd =
+            existing.endTime.hour * 60 + existing.endTime.minute;
+        return startMinutes < existingEnd &&
+            endMinutes > existingStart;
+      }).toList();
+      if (conflicts.isNotEmpty) {
+        final conflict = conflicts.first;
+        setState(() {
+          _error =
+              'Time conflict with "${conflict.title}" (${_formatTime(conflict.startTime)}–${_formatTime(conflict.endTime)}).';
+        });
         return;
       }
       Navigator.pop(
