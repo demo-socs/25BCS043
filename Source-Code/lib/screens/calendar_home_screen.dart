@@ -141,7 +141,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         .where((activity) => activity.sourceId != 'focus')
         .map(
           (activity) => AppointmentReminder(
-            id: activity.sourceId ?? activity.title,
+            id:
+                '${activity.sourceId ?? activity.title}_'
+                '${activity.date.toIso8601String()}_'
+                '${activity.startTime.hour}_${activity.startTime.minute}',
             title: activity.title,
             date: activity.date,
             startHour: activity.startTime.hour,
@@ -245,8 +248,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
           events.map((event) => event['source'] as String).toSet();
       _activities.removeWhere(
         (activity) =>
-            activity.sourceId != null &&
-            !activeSources.contains(activity.sourceId),
+            (activity.sourceLabel == 'Google Calendar' ||
+                activity.sourceLabel == 'Apple Calendar') &&
+            (activity.sourceId == null ||
+                !activeSources.contains(activity.sourceId)),
       );
       for (final event in events) {
         final sourceId = event['source'] as String;
@@ -273,7 +278,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
             description: event['description'] as String,
             icon: event['provider'] == 'google'
                 ? Icons.g_mobiledata
-                : Icons.apple,
+                : Icons.phone_iphone_rounded,
             accent: event['provider'] == 'google'
                 ? const Color(0xFF4285F4)
                 : const Color(0xFF111111),
@@ -426,6 +431,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         hour: selectedSlot.end.hour,
         minute: selectedSlot.end.minute,
       ),
+      sourceId: 'focus',
       title: preferences.focusTitle.trim().isEmpty
           ? 'Focus session'
           : preferences.focusTitle.trim(),
@@ -1016,7 +1022,11 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         return _activityDateLabel(_selectedDate);
       case _CalendarPeriod.week:
         final start = _selectedDate.subtract(
-          Duration(days: _selectedDate.weekday - 1),
+          Duration(
+            days: _appPreferences.weekStartsOnMonday
+                ? _selectedDate.weekday - 1
+                : _selectedDate.weekday % 7,
+          ),
         );
         final end = start.add(const Duration(days: 6));
         return '${_monthNames[start.month - 1]} ${start.day} – '
@@ -1088,7 +1098,9 @@ class _WeekView extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index],
+                      (weekStartsOnMonday
+                              ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+                              : ['S', 'M', 'T', 'W', 'T', 'F', 'S'])[index],
                       style: TextStyle(
                         color: selected
                             ? colors.onPrimary

@@ -157,7 +157,7 @@ class _CalendarAccountsScreenState extends State<CalendarAccountsScreen> {
                 const SizedBox(height: 12),
                 _ProviderCard(
                   name: 'Apple Calendar',
-                  icon: Icons.apple,
+                  icon: Icons.phone_iphone_rounded,
                   color: const Color(0xFF111111),
                   onConnect: () => _connect(CalendarProvider.apple),
                 ),
