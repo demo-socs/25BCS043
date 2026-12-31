@@ -1223,7 +1223,38 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
       if (interval.end > cursor) cursor = interval.end;
     }
     _addSlots(slots, cursor, dayEnd);
-    _slots = slots.take(4).toList();
+    slots.sort((a, b) {
+      final aScore = _convenienceScore(a.start);
+      final bScore = _convenienceScore(b.start);
+      return bScore.compareTo(aScore);
+    });
+    _slots = slots.take(5).toList();
+  }
+
+  int _convenienceScore(DateTime time) {
+    final minutes = time.hour * 60 + time.minute;
+    if (minutes >= 10 * 60 && minutes <= 11 * 60 + 30) {
+      return 100;
+    }
+    if (minutes >= 14 * 60 && minutes <= 15 * 60 + 30) {
+      return 95;
+    }
+    if (minutes >= 9 * 60 && minutes < 10 * 60) {
+      return 85;
+    }
+    if (minutes >= 13 * 60 && minutes < 14 * 60) {
+      return 82;
+    }
+    if (minutes >= 15 * 60 + 30 && minutes <= 16 * 60 + 30) {
+      return 78;
+    }
+    if (minutes >= 8 * 60 && minutes < 9 * 60) {
+      return 55;
+    }
+    if (minutes >= 17 * 60 && minutes < 20 * 60) {
+      return 45;
+    }
+    return 70;
   }
 
   void _addSlots(List<_FreeSlot> slots, DateTime start, DateTime end) {
@@ -1328,8 +1359,66 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
                   style: TextStyle(color: colors.onSurfaceVariant),
                 ),
               )
-            else
-              for (final slot in _slots)
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [colors.primary, colors.tertiary],
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      color: colors.onPrimary,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Best recommendation',
+                            style: TextStyle(
+                              color: colors.onPrimary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_formatTimeOfDay(_slots.first.start)} – '
+                            '${_formatTimeOfDay(_slots.first.end)}',
+                            style: TextStyle(
+                              color: colors.onPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _recommendationReason(_slots.first.start),
+                            style: TextStyle(
+                              color: colors.onPrimary.withValues(alpha: 0.88),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Other convenient slots',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              for (final slot in _slots.skip(1))
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
@@ -1337,6 +1426,7 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
                     color: colors.primaryContainer,
                     borderRadius: BorderRadius.circular(16),
                   ),
+            ],
                   child: Row(
                     children: [
                       Icon(
@@ -1374,6 +1464,26 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
         ),
       ),
     );
+  }
+
+  String _recommendationReason(DateTime time) {
+    final minutes = time.hour * 60 + time.minute;
+    if (minutes >= 10 * 60 && minutes <= 11 * 60 + 30) {
+      return 'Mid-morning focus time with fewer scheduling interruptions.';
+    }
+    if (minutes >= 14 * 60 && minutes <= 15 * 60 + 30) {
+      return 'Early-afternoon time that balances focus and energy.';
+    }
+    if (minutes >= 9 * 60 && minutes < 10 * 60) {
+      return 'A calm early-morning slot to start the day.';
+    }
+    if (minutes >= 13 * 60 && minutes < 14 * 60) {
+      return 'A convenient post-lunch slot.';
+    }
+    if (minutes >= 15 * 60 + 30 && minutes <= 16 * 60 + 30) {
+      return 'A comfortable late-afternoon slot.';
+    }
+    return 'An open slot with a convenient balance of timing.';
   }
 }
 
