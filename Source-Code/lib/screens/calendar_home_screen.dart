@@ -209,6 +209,18 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       );
     }
 
+    Future<void> _showAvailabilityFinder() async {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (context) => _AvailabilityFinder(
+          initialDate: _selectedDate,
+          activities: _activities,
+        ),
+      );
+    }
+
     Future<void> _showEditEvent(int index) async {
       final result = await showModalBottomSheet<_CalendarActivity>(
         context: context,
@@ -354,6 +366,18 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       ),
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('Create event'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _showAvailabilityFinder,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      label: const Text('Find meeting availability'),
                     ),
                     const SizedBox(height: 24),
                     SegmentedButton<_CalendarPeriod>(
@@ -1091,6 +1115,299 @@ class _EventForm extends StatefulWidget {
 
     @override
     State<_EventForm> createState() => _EventFormState();
+}
+
+class _AvailabilityFinder extends StatefulWidget {
+  const _AvailabilityFinder({
+    required this.initialDate,
+    required this.activities,
+  });
+
+  final DateTime initialDate;
+  final List<_CalendarActivity> activities;
+
+  @override
+  State<_AvailabilityFinder> createState() => _AvailabilityFinderState();
+}
+
+class _AvailabilityFinderState extends State<_AvailabilityFinder> {
+  late DateTime _date;
+  int _durationMinutes = 60;
+  List<_FreeSlot> _slots = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _date = widget.initialDate;
+    _findSlots();
+  }
+
+  Future<void> _pickDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (selected != null) {
+      setState(() {
+        _date = selected;
+        _findSlots();
+      });
+    }
+  }
+
+  void _findSlots() {
+    final now = DateTime.now();
+    final dayStart = DateTime(_date.year, _date.month, _date.day, 8);
+    final dayEnd = DateTime(_date.year, _date.month, _date.day, 20);
+    var cursor = dayStart;
+    if (_date.year == now.year &&
+        _date.month == now.month &&
+        _date.day == now.day &&
+        cursor.isBefore(now)) {
+      cursor = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute < 30 ? 30 : 0,
+      );
+      if (now.minute >= 30) cursor = cursor.add(const Duration(hours: 1));
+    }
+
+    final intervals = widget.activities
+        .where(
+          (activity) =>
+              activity.date.year == _date.year &&
+              activity.date.month == _date.month &&
+              activity.date.day == _date.day,
+        )
+        .map(
+          (activity) => _BusyInterval(
+            start: DateTime(
+              _date.year,
+              _date.month,
+              _date.day,
+              activity.startTime.hour,
+              activity.startTime.minute,
+            ),
+            end: DateTime(
+              _date.year,
+              _date.month,
+              _date.day,
+              activity.endTime.hour,
+              activity.endTime.minute,
+            ),
+          ),
+        )
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+
+    final slots = <_FreeSlot>[];
+    for (final interval in intervals) {
+      if (interval.end <= cursor || interval.start >= dayEnd) continue;
+      if (interval.start > cursor) {
+        _addSlots(slots, cursor, interval.start);
+      }
+      if (interval.end > cursor) cursor = interval.end;
+    }
+    _addSlots(slots, cursor, dayEnd);
+    _slots = slots.take(4).toList();
+  }
+
+  void _addSlots(List<_FreeSlot> slots, DateTime start, DateTime end) {
+    var cursor = start;
+    while (cursor.add(Duration(minutes: _durationMinutes)).isBefore(end) ||
+        cursor.add(Duration(minutes: _durationMinutes)).isAtSameMomentAs(end)) {
+      slots.add(
+        _FreeSlot(
+          start: cursor,
+          end: cursor.add(Duration(minutes: _durationMinutes)),
+        ),
+      );
+      cursor = cursor.add(const Duration(minutes: 30));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 16,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Meeting availability',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Find the next open slots around every scheduled activity.',
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _pickDate,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              icon: const Icon(Icons.calendar_month_rounded),
+              label: Text(_formatDate(_date)),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Meeting duration',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 30, label: Text('30 min')),
+                ButtonSegment(value: 60, label: Text('1 hour')),
+                ButtonSegment(value: 90, label: Text('1.5 hours')),
+              ],
+              selected: {_durationMinutes},
+              onSelectionChanged: (selection) {
+                setState(() {
+                  _durationMinutes = selection.first;
+                  _findSlots();
+                });
+              },
+              showSelectedIcon: false,
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Available slots',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 10),
+            if (_slots.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  'No open slots for this duration between 8 AM and 8 PM.',
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              )
+            else
+              for (final slot in _slots)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        color: colors.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${_formatTimeOfDay(slot.start)} – '
+                          '${_formatTimeOfDay(slot.end)}',
+                          style: TextStyle(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${_durationMinutes} min',
+                        style: TextStyle(
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 8),
+            Text(
+              'Availability checks 8 AM–8 PM and avoids all scheduled activities.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BusyInterval {
+  const _BusyInterval({required this.start, required this.end});
+
+  final DateTime start;
+  final DateTime end;
+}
+
+class _FreeSlot {
+  const _FreeSlot({required this.start, required this.end});
+
+  final DateTime start;
+  final DateTime end;
+}
+
+String _formatTimeOfDay(DateTime date) {
+  final hour = date.hour == 0
+      ? 12
+      : date.hour > 12
+          ? date.hour - 12
+          : date.hour;
+  final minute = date.minute.toString().padLeft(2, '0');
+  final period = date.hour < 12 ? 'AM' : 'PM';
+  return '$hour:$minute $period';
+}
+
+String _formatDate(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${months[date.month - 1]} ${date.day}, ${date.year}';
 }
 
 class _EventFormState extends State<_EventForm> {
