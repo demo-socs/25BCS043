@@ -15,6 +15,7 @@ class _SchedulingPreferencesScreenState
   SchedulingPreferences _preferences = const SchedulingPreferences();
   bool _loading = true;
   String? _error;
+  final _focusTitleController = TextEditingController();
 
   @override
   void initState() {
@@ -30,6 +31,13 @@ class _SchedulingPreferencesScreenState
       _preferences = preferences;
       _loading = false;
     });
+    _focusTitleController.text = preferences.focusTitle;
+  }
+
+  @override
+  void dispose() {
+    _focusTitleController.dispose();
+    super.dispose();
   }
 
   Future<void> _save() async {
@@ -44,6 +52,15 @@ class _SchedulingPreferencesScreenState
             preferences.workStartHour ||
         preferences.preferredEndHour > preferences.workEndHour) {
       error = 'Preferred meeting window must be inside workday hours.';
+    } else if (preferences.focusStartHour >=
+        preferences.focusEndHour) {
+      error = 'Focus end must be after focus start.';
+    } else if (preferences.focusStartHour <
+            preferences.workStartHour ||
+        preferences.focusEndHour > preferences.workEndHour) {
+      error = 'Preferred focus window must be inside workday hours.';
+    } else if (preferences.focusTitle.trim().isEmpty) {
+      error = 'Enter a focus session title.';
     }
     if (error != null) {
       setState(() => _error = error);
@@ -87,16 +104,7 @@ class _SchedulingPreferencesScreenState
                   label: 'Workday starts',
                   value: _preferences.workStartHour,
                   onChanged: (value) => _update(
-                    SchedulingPreferences(
-                      workStartHour: value,
-                      workEndHour: _preferences.workEndHour,
-                      defaultDurationMinutes:
-                          _preferences.defaultDurationMinutes,
-                      bufferMinutes: _preferences.bufferMinutes,
-                      preferredStartHour:
-                          _preferences.preferredStartHour,
-                      preferredEndHour: _preferences.preferredEndHour,
-                    ),
+                    _preferences.copyWith(workStartHour: value),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -104,16 +112,7 @@ class _SchedulingPreferencesScreenState
                   label: 'Workday ends',
                   value: _preferences.workEndHour,
                   onChanged: (value) => _update(
-                    SchedulingPreferences(
-                      workStartHour: _preferences.workStartHour,
-                      workEndHour: value,
-                      defaultDurationMinutes:
-                          _preferences.defaultDurationMinutes,
-                      bufferMinutes: _preferences.bufferMinutes,
-                      preferredStartHour:
-                          _preferences.preferredStartHour,
-                      preferredEndHour: _preferences.preferredEndHour,
-                    ),
+                    _preferences.copyWith(workEndHour: value),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -134,14 +133,8 @@ class _SchedulingPreferencesScreenState
                     _preferences.defaultDurationMinutes,
                   },
                   onSelectionChanged: (selection) => _update(
-                    SchedulingPreferences(
-                      workStartHour: _preferences.workStartHour,
-                      workEndHour: _preferences.workEndHour,
+                    _preferences.copyWith(
                       defaultDurationMinutes: selection.first,
-                      bufferMinutes: _preferences.bufferMinutes,
-                      preferredStartHour:
-                          _preferences.preferredStartHour,
-                      preferredEndHour: _preferences.preferredEndHour,
                     ),
                   ),
                   showSelectedIcon: false,
@@ -150,16 +143,7 @@ class _SchedulingPreferencesScreenState
                 _BufferSelector(
                   value: _preferences.bufferMinutes,
                   onChanged: (value) => _update(
-                    SchedulingPreferences(
-                      workStartHour: _preferences.workStartHour,
-                      workEndHour: _preferences.workEndHour,
-                      defaultDurationMinutes:
-                          _preferences.defaultDurationMinutes,
-                      bufferMinutes: value,
-                      preferredStartHour:
-                          _preferences.preferredStartHour,
-                      preferredEndHour: _preferences.preferredEndHour,
-                    ),
+                    _preferences.copyWith(bufferMinutes: value),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -174,15 +158,7 @@ class _SchedulingPreferencesScreenState
                   label: 'Preferred start',
                   value: _preferences.preferredStartHour,
                   onChanged: (value) => _update(
-                    SchedulingPreferences(
-                      workStartHour: _preferences.workStartHour,
-                      workEndHour: _preferences.workEndHour,
-                      defaultDurationMinutes:
-                          _preferences.defaultDurationMinutes,
-                      bufferMinutes: _preferences.bufferMinutes,
-                      preferredStartHour: value,
-                      preferredEndHour: _preferences.preferredEndHour,
-                    ),
+                    _preferences.copyWith(preferredStartHour: value),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -190,16 +166,57 @@ class _SchedulingPreferencesScreenState
                   label: 'Preferred end',
                   value: _preferences.preferredEndHour,
                   onChanged: (value) => _update(
-                    SchedulingPreferences(
-                      workStartHour: _preferences.workStartHour,
-                      workEndHour: _preferences.workEndHour,
-                      defaultDurationMinutes:
-                          _preferences.defaultDurationMinutes,
-                      bufferMinutes: _preferences.bufferMinutes,
-                      preferredStartHour:
-                          _preferences.preferredStartHour,
-                      preferredEndHour: value,
+                    _preferences.copyWith(preferredEndHour: value),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Focus-time settings',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _focusTitleController,
+                  onChanged: (value) => _update(
+                    _preferences.copyWith(focusTitle: value),
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Focus session title',
+                    prefixIcon: Icon(Icons.self_improvement_rounded),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 30, label: Text('30 min')),
+                    ButtonSegment(value: 60, label: Text('1 hour')),
+                    ButtonSegment(value: 90, label: Text('1.5 hours')),
+                    ButtonSegment(value: 120, label: Text('2 hours')),
+                  ],
+                  selected: {_preferences.focusDurationMinutes},
+                  onSelectionChanged: (selection) => _update(
+                    _preferences.copyWith(
+                      focusDurationMinutes: selection.first,
                     ),
+                  ),
+                  showSelectedIcon: false,
+                ),
+                const SizedBox(height: 14),
+                _HourSelector(
+                  label: 'Preferred focus start',
+                  value: _preferences.focusStartHour,
+                  onChanged: (value) => _update(
+                    _preferences.copyWith(focusStartHour: value),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _HourSelector(
+                  label: 'Preferred focus end',
+                  value: _preferences.focusEndHour,
+                  onChanged: (value) => _update(
+                    _preferences.copyWith(focusEndHour: value),
                   ),
                 ),
                 const SizedBox(height: 24),

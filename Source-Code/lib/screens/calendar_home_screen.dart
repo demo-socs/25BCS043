@@ -253,7 +253,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'No uninterrupted 90-minute focus session was found in the next 14 days.',
+              'No uninterrupted focus session was found in the next 14 days.',
             ),
           ),
         );
@@ -277,7 +277,9 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         hour: selectedSlot.end.hour,
         minute: selectedSlot.end.minute,
       ),
-      title: 'Focus session',
+      title: preferences.focusTitle.trim().isEmpty
+          ? 'Focus session'
+          : preferences.focusTitle.trim(),
       description: 'Uninterrupted productivity session',
       icon: Icons.self_improvement_rounded,
       accent: const Color(0xFF7C3AED),
@@ -362,13 +364,19 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         .toList()
       ..sort((a, b) => a.start.compareTo(b.start));
 
+    final candidates = <_FreeSlot>[];
     for (final interval in intervals) {
       if (interval.end <= cursor || interval.start >= dayEnd) continue;
       if (interval.start.isAfter(cursor) &&
-          interval.start.difference(cursor).inMinutes >= 90) {
-        return _FreeSlot(
-          start: cursor,
-          end: cursor.add(const Duration(minutes: 90)),
+          interval.start.difference(cursor).inMinutes >=
+              preferences.focusDurationMinutes) {
+        candidates.add(
+          _FreeSlot(
+            start: cursor,
+            end: cursor.add(
+              Duration(minutes: preferences.focusDurationMinutes),
+            ),
+          ),
         );
       }
       if (interval.end.isAfter(cursor)) {
@@ -377,13 +385,27 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         );
       }
     }
-    if (dayEnd.difference(cursor).inMinutes >= 90) {
-      return _FreeSlot(
-        start: cursor,
-        end: cursor.add(const Duration(minutes: 90)),
+    if (dayEnd.difference(cursor).inMinutes >=
+        preferences.focusDurationMinutes) {
+      candidates.add(
+        _FreeSlot(
+          start: cursor,
+          end: cursor.add(
+            Duration(minutes: preferences.focusDurationMinutes),
+          ),
+        ),
       );
     }
-    return null;
+    if (candidates.isEmpty) return null;
+    candidates.sort((a, b) {
+      final aPreferred = a.start.hour >= preferences.focusStartHour &&
+          a.start.hour < preferences.focusEndHour;
+      final bPreferred = b.start.hour >= preferences.focusStartHour &&
+          b.start.hour < preferences.focusEndHour;
+      if (aPreferred != bPreferred) return aPreferred ? -1 : 1;
+      return a.start.compareTo(b.start);
+    });
+    return candidates.first;
   }
 
   Future<void> _showEditEvent(int index) async {
