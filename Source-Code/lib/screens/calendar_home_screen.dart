@@ -17,6 +17,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
   late DateTime _selectedDate;
   _CalendarPeriod _period = _CalendarPeriod.month;
   final List<_CalendarActivity> _activities = [];
+  final TextEditingController _searchController =
+      TextEditingController();
+  String _searchQuery = '';
+  String _categoryFilter = 'All';
 
   static const _monthNames = [
     'January',
@@ -95,6 +99,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     CalendarConnectionService.instance.revision.removeListener(
       _loadCombinedEvents,
     );
+    _searchController.dispose();
     PublicBookingService.instance.revision.removeListener(
       _loadPublicBookings,
     );
@@ -191,6 +196,19 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       }
     });
     await _checkReminders();
+  }
+
+  List<_CalendarActivity> _filteredActivities() {
+    final query = _searchQuery.trim().toLowerCase();
+    return _activities.where((activity) {
+      final categoryMatches = _categoryFilter == 'All' ||
+          activity.sourceLabel == _categoryFilter;
+      if (!categoryMatches) return false;
+      if (query.isEmpty) return true;
+      return activity.title.toLowerCase().contains(query) ||
+          activity.description.toLowerCase().contains(query) ||
+          activity.sourceLabel.toLowerCase().contains(query);
+    }).toList();
   }
 
   Future<void> _loadCombinedEvents() async {
@@ -613,6 +631,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     final activityDates =
         _activities.map((activity) => activity.date).toList();
     final periodTitle = _periodTitle();
+    final filteredActivities = _filteredActivities();
     final overviewActivities = _activities
         .map(
           (activity) => _OverviewActivity(
@@ -792,6 +811,57 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       showSelectedIcon: false,
                     ),
                     const SizedBox(height: 16),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (value) {
+                        setState(() => _searchQuery = value);
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Search events',
+                        prefixIcon:
+                            const Icon(Icons.search_rounded),
+                        suffixIcon: _searchQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final category in [
+                            'All',
+                            'Calendarcraft',
+                            'Google Calendar',
+                            'Apple Calendar',
+                            'Public booking',
+                          ])
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(category),
+                                selected:
+                                    _categoryFilter == category,
+                                onSelected: (_) {
+                                  setState(
+                                    () => _categoryFilter = category,
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
@@ -887,16 +957,36 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  for (var index = 0; index < _activities.length; index++) ...[
+                  for (var index = 0;
+                      index < filteredActivities.length;
+                      index++) ...[
                     if (index > 0) const SizedBox(height: 12),
                     _ScheduleCard(
-                      activity: _activities[index],
+                      activity: filteredActivities[index],
                       dateLabel:
-                          _activityDateLabel(_activities[index].date),
-                      onEdit: () => _showEditEvent(index),
-                      onDelete: () => _deleteEvent(index),
+                          _activityDateLabel(filteredActivities[index].date),
+                      onEdit: () => _showEditEvent(
+                        _activities.indexOf(filteredActivities[index]),
+                      ),
+                      onDelete: () => _deleteEvent(
+                        _activities.indexOf(filteredActivities[index]),
+                      ),
                     ),
                   ],
+                  if (filteredActivities.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        'No events match your search and category.',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                 ]),
               ),
             ),
