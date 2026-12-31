@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/calendar_connection_service.dart';
 import '../services/scheduling_preferences_service.dart';
+import '../services/public_booking_service.dart';
 
 class CalendarHomeScreen extends StatefulWidget {
   const CalendarHomeScreen({super.key});
@@ -78,6 +79,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       _loadCombinedEvents,
     );
     _loadCombinedEvents();
+    PublicBookingService.instance.revision.addListener(
+      _loadPublicBookings,
+    );
+    _loadPublicBookings();
   }
 
   @override
@@ -85,7 +90,53 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     CalendarConnectionService.instance.revision.removeListener(
       _loadCombinedEvents,
     );
+    PublicBookingService.instance.revision.removeListener(
+      _loadPublicBookings,
+    );
     super.dispose();
+  }
+
+  Future<void> _loadPublicBookings() async {
+    final bookings =
+        await PublicBookingService.instance.bookings();
+    if (!mounted) return;
+    setState(() {
+      _activities.removeWhere(
+        (activity) =>
+            activity.sourceId != null &&
+            activity.sourceId!.startsWith('booking_'),
+      );
+      for (final booking in bookings) {
+        final startMinutes =
+            booking.startHour * 60 + booking.startMinute;
+        final endMinutes =
+            startMinutes + booking.durationMinutes;
+        _activities.add(
+          _CalendarActivity(
+            sourceId: booking.id,
+            sourceLabel: 'Public booking',
+            date: DateTime(
+              booking.date.year,
+              booking.date.month,
+              booking.date.day,
+            ),
+            startTime: TimeOfDay(
+              hour: booking.startHour,
+              minute: booking.startMinute,
+            ),
+            endTime: TimeOfDay(
+              hour: endMinutes ~/ 60,
+              minute: endMinutes % 60,
+            ),
+            title: booking.appointmentType,
+            description:
+                '${booking.guestName} · ${booking.guestEmail}',
+            icon: Icons.event_available_rounded,
+            accent: const Color(0xFF059669),
+          ),
+        );
+      }
+    });
   }
 
   Future<void> _loadCombinedEvents() async {
@@ -480,6 +531,21 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    PublicBookingService.instance.setBusyIntervals(
+      _activities
+          .map(
+            (activity) => PublicBusyInterval(
+              date: activity.date,
+              startMinute:
+                  activity.startTime.hour * 60 +
+                  activity.startTime.minute,
+              endMinute:
+                  activity.endTime.hour * 60 +
+                  activity.endTime.minute,
+            ),
+          )
+          .toList(),
+    );
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final now = DateTime.now();

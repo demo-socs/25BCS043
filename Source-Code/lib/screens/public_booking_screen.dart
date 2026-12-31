@@ -9,6 +9,12 @@ class PublicBookingScreen extends StatefulWidget {
   State<PublicBookingScreen> createState() => _PublicBookingScreenState();
 }
 
+Future<void> _loadBookings() async {
+  await PublicBookingService.instance.bookings();
+  if (!mounted) return;
+  setState(() {});
+}
+
 class _PublicBookingScreenState extends State<PublicBookingScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -42,6 +48,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   void initState() {
     super.initState();
     _date = DateTime.now().add(const Duration(days: 1));
+    _loadBookings();
   }
 
   @override
@@ -77,7 +84,13 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       final minute = minuteOfDay % 60;
       final isDemoBusy = (hour == 10 && minute == 0) ||
           (hour == 13 && minute == 30);
-      if (!isDemoBusy) {
+      final hasConflict = PublicBookingService.instance.isConflict(
+        date: _date,
+        startHour: hour,
+        startMinute: minute,
+        durationMinutes: duration,
+      );
+      if (!isDemoBusy && !hasConflict) {
         slots.add(TimeOfDay(hour: hour, minute: minute));
       }
       minuteOfDay += 30;
@@ -103,24 +116,30 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     }
 
     final appointment = _appointmentTypes[_appointmentIndex];
-    await PublicBookingService.instance.create(
-      appointmentType: appointment.name,
-      date: _date,
-      startHour: _selectedSlot!.hour,
-      startMinute: _selectedSlot!.minute,
-      durationMinutes: appointment.durationMinutes,
-      guestName: name,
-      guestEmail: email,
-    );
+    try {
+      await PublicBookingService.instance.create(
+        appointmentType: appointment.name,
+        date: _date,
+        startHour: _selectedSlot!.hour,
+        startMinute: _selectedSlot!.minute,
+        durationMinutes: appointment.durationMinutes,
+        guestName: name,
+        guestEmail: email,
+      );
+    } on PublicBookingException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message);
+      return;
+    }
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.check_circle_rounded, size: 48),
-        title: const Text('Appointment requested'),
+        title: const Text('Appointment reserved'),
         content: Text(
           '${appointment.name} on ${_formatDate(_date)} at '
-          '${_formatTime(_selectedSlot!)} has been saved as a local demo booking.',
+          '${_formatTime(_selectedSlot!)} has been reserved as a local demo booking.',
         ),
         actions: [
           FilledButton(
