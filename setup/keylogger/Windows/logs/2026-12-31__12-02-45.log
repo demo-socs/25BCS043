@@ -50,3 +50,7 @@ git_commit_-m_[RSHIFT]'appom[BACKSPACE]intment_scheduling_interface[RSHIFT]'
 git_push
 [LCONTROL][LSHIFT]Create_personalix[BACKSPACE]zed_meeting_reservation_[LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT][LSHIFT]UR[LSHIFT]Ls
 git_add_.
+git_commit_-m_[RSHIFT]'reservation_urls[RSHIFT]'
+git_push
+[LSHIFT]Allow_visitore[BACKSPACE]s_to_rescu[BACKSPACE][BACKSPACE]erve_open_appointment_slots
+git_add_.

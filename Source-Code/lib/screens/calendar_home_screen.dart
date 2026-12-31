@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/calendar_connection_service.dart';
 import '../services/scheduling_preferences_service.dart';
 import '../services/public_booking_service.dart';
+import '../services/appointment_reminder_service.dart';
 
 class CalendarHomeScreen extends StatefulWidget {
   const CalendarHomeScreen({super.key});
@@ -83,6 +84,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       _loadPublicBookings,
     );
     _loadPublicBookings();
+    _checkReminders();
+    AppointmentReminderService.instance.revision.addListener(
+      _checkReminders,
+    );
   }
 
   @override
@@ -93,7 +98,55 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     PublicBookingService.instance.revision.removeListener(
       _loadPublicBookings,
     );
+    AppointmentReminderService.instance.revision.removeListener(
+      _checkReminders,
+    );
     super.dispose();
+  }
+
+  Future<void> _checkReminders() async {
+    final leadMinutes =
+        await AppointmentReminderService.instance.leadMinutes();
+    final appointments = _activities
+        .where((activity) => activity.sourceId != 'focus')
+        .map(
+          (activity) => AppointmentReminder(
+            id: activity.sourceId ?? activity.title,
+            title: activity.title,
+            date: activity.date,
+            startHour: activity.startTime.hour,
+            startMinute: activity.startTime.minute,
+            sourceLabel: activity.sourceLabel,
+            leadMinutes: leadMinutes,
+          ),
+        )
+        .toList();
+    final due =
+        await AppointmentReminderService.instance.dueReminders(
+      appointments,
+    );
+    if (!mounted || due.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.notifications_active_rounded),
+        title: const Text('Upcoming appointment'),
+        content: Text(
+          '${due.first.title} starts at '
+          '${_formatTime(TimeOfDay(
+            hour: due.first.startHour,
+            minute: due.first.startMinute,
+          ))} '
+          '(${due.first.sourceLabel}).',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadPublicBookings() async {
@@ -137,6 +190,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         );
       }
     });
+    await _checkReminders();
   }
 
   Future<void> _loadCombinedEvents() async {
@@ -184,6 +238,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         );
       }
     });
+    await _checkReminders();
   }
 
   void _changeMonth(int offset) {
