@@ -230,6 +230,162 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     );
   }
 
+  Future<void> _reserveFocusSession() async {
+    final preferences =
+        await SchedulingPreferencesService.instance.load();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var startDate = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
+    if (startDate.isBefore(today)) startDate = today;
+
+    _FreeSlot? selectedSlot;
+    for (var offset = 0; offset < 14 && selectedSlot == null; offset++) {
+      final date = startDate.add(Duration(days: offset));
+      selectedSlot = _findFocusSlot(date, now, preferences);
+    }
+
+    if (selectedSlot == null || !mounted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No uninterrupted 90-minute focus session was found in the next 14 days.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final activity = _CalendarActivity(
+      sourceId: null,
+      sourceLabel: 'Calendarcraft',
+      date: DateTime(
+        selectedSlot.start.year,
+        selectedSlot.start.month,
+        selectedSlot.start.day,
+      ),
+      startTime: TimeOfDay(
+        hour: selectedSlot.start.hour,
+        minute: selectedSlot.start.minute,
+      ),
+      endTime: TimeOfDay(
+        hour: selectedSlot.end.hour,
+        minute: selectedSlot.end.minute,
+      ),
+      title: 'Focus session',
+      description: 'Uninterrupted productivity session',
+      icon: Icons.self_improvement_rounded,
+      accent: const Color(0xFF7C3AED),
+    );
+    setState(() {
+      _activities.add(activity);
+      _selectedDate = activity.date;
+      _displayedMonth =
+          DateTime(activity.date.year, activity.date.month);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Focus session reserved for ${_formatDate(activity.date)} '
+          '${_formatTime(activity.startTime)}–${_formatTime(activity.endTime)}.',
+        ),
+      ),
+    );
+  }
+
+  _FreeSlot? _findFocusSlot(
+    DateTime date,
+    DateTime now,
+    SchedulingPreferences preferences,
+  ) {
+    var cursor = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      preferences.workStartHour,
+    );
+    final dayEnd = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      preferences.workEndHour,
+    );
+    final isToday = date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+    if (isToday && cursor.isBefore(now)) {
+      var roundedMinute = now.minute <= 30 ? 30 : 60;
+      var roundedHour = now.hour;
+      if (roundedMinute == 60) {
+        roundedMinute = 0;
+        roundedHour += 1;
+      }
+      cursor = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        roundedHour,
+        roundedMinute,
+      );
+    }
+
+    final intervals = _activities
+        .where(
+          (activity) =>
+              activity.date.year == date.year &&
+              activity.date.month == date.month &&
+              activity.date.day == date.day,
+        )
+        .map(
+          (activity) => _BusyInterval(
+            start: DateTime(
+              date.year,
+              date.month,
+              date.day,
+              activity.startTime.hour,
+              activity.startTime.minute,
+            ),
+            end: DateTime(
+              date.year,
+              date.month,
+              date.day,
+              activity.endTime.hour,
+              activity.endTime.minute,
+            ),
+          ),
+        )
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+
+    for (final interval in intervals) {
+      if (interval.end <= cursor || interval.start >= dayEnd) continue;
+      if (interval.start.isAfter(cursor) &&
+          interval.start.difference(cursor).inMinutes >= 90) {
+        return _FreeSlot(
+          start: cursor,
+          end: cursor.add(const Duration(minutes: 90)),
+        );
+      }
+      if (interval.end.isAfter(cursor)) {
+        cursor = interval.end.add(
+          Duration(minutes: preferences.bufferMinutes),
+        );
+      }
+    }
+    if (dayEnd.difference(cursor).inMinutes >= 90) {
+      return _FreeSlot(
+        start: cursor,
+        end: cursor.add(const Duration(minutes: 90)),
+      );
+    }
+    return null;
+  }
+
   Future<void> _showEditEvent(int index) async {
     final result = await showModalBottomSheet<_CalendarActivity>(
       context: context,
@@ -387,6 +543,18 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       ),
                       icon: const Icon(Icons.auto_awesome_rounded),
                       label: const Text('Find meeting availability'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _reserveFocusSession,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon: const Icon(Icons.self_improvement_rounded),
+                      label: const Text('Reserve focus time'),
                     ),
                     const SizedBox(height: 24),
                     SegmentedButton<_CalendarPeriod>(
