@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/calendar_connection_service.dart';
+
 class CalendarHomeScreen extends StatefulWidget {
   const CalendarHomeScreen({super.key});
 
@@ -38,6 +40,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     _selectedDate = DateTime(now.year, now.month, now.day);
     _activities.addAll([
       _CalendarActivity(
+        sourceId: null,
+        sourceLabel: 'Calendarcraft',
         date: DateTime(now.year, now.month, now.day),
         startTime: const TimeOfDay(hour: 9, minute: 0),
         endTime: const TimeOfDay(hour: 10, minute: 0),
@@ -47,6 +51,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         accent: const Color(0xFFFFA726),
       ),
       _CalendarActivity(
+        sourceId: null,
+        sourceLabel: 'Calendarcraft',
         date: DateTime(now.year, now.month, now.day + 2),
         startTime: const TimeOfDay(hour: 13, minute: 30),
         endTime: const TimeOfDay(hour: 14, minute: 30),
@@ -56,6 +62,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         accent: const Color(0xFF4F46E5),
       ),
       _CalendarActivity(
+        sourceId: null,
+        sourceLabel: 'Calendarcraft',
         date: DateTime(now.year, now.month, now.day + 5),
         startTime: const TimeOfDay(hour: 18, minute: 15),
         endTime: const TimeOfDay(hour: 19, minute: 0),
@@ -65,6 +73,65 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
         accent: const Color(0xFF0F766E),
       ),
     ]);
+    CalendarConnectionService.instance.revision.addListener(
+      _loadCombinedEvents,
+    );
+    _loadCombinedEvents();
+  }
+
+  @override
+  void dispose() {
+    CalendarConnectionService.instance.revision.removeListener(
+      _loadCombinedEvents,
+    );
+    super.dispose();
+  }
+
+  Future<void> _loadCombinedEvents() async {
+    final events =
+        await CalendarConnectionService.instance.demoEvents();
+    if (!mounted) return;
+    setState(() {
+      final activeSources =
+          events.map((event) => event['source'] as String).toSet();
+      _activities.removeWhere(
+        (activity) =>
+            activity.sourceId != null &&
+            !activeSources.contains(activity.sourceId),
+      );
+      for (final event in events) {
+        final sourceId = event['source'] as String;
+        if (_activities.any((activity) => activity.sourceId == sourceId)) {
+          continue;
+        }
+        final date = DateTime.parse(event['date'] as String);
+        _activities.add(
+          _CalendarActivity(
+            sourceId: sourceId,
+            sourceLabel: event['provider'] == 'google'
+                ? 'Google Calendar'
+                : 'Apple Calendar',
+            date: date,
+            startTime: TimeOfDay(
+              hour: event['startHour'] as int,
+              minute: event['startMinute'] as int,
+            ),
+            endTime: TimeOfDay(
+              hour: event['endHour'] as int,
+              minute: event['endMinute'] as int,
+            ),
+            title: event['title'] as String,
+            description: event['description'] as String,
+            icon: event['provider'] == 'google'
+                ? Icons.g_mobiledata
+                : Icons.apple,
+            accent: event['provider'] == 'google'
+                ? const Color(0xFF4285F4)
+                : const Color(0xFF111111),
+          ),
+        );
+      }
+    });
   }
 
   void _changeMonth(int offset) {
@@ -912,6 +979,24 @@ class _ScheduleCard extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                const SizedBox(height: 7),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: activity.accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    activity.sourceLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: activity.accent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -975,23 +1060,27 @@ class _ScheduleCard extends StatelessWidget {
   }
 
 class _CalendarActivity {
-    const _CalendarActivity({
-      required this.date,
-      required this.startTime,
-      required this.endTime,
-      required this.title,
-      required this.description,
-      required this.icon,
-      required this.accent,
+  const _CalendarActivity({
+    required this.sourceId,
+    required this.sourceLabel,
+    required this.date,
+    required this.startTime,
+    required this.endTime,
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.accent,
   });
 
-final DateTime date;
-final TimeOfDay startTime;
-final TimeOfDay endTime;
-final String title;
-final String description;
-final IconData icon;
-final Color accent;
+  final String? sourceId;
+  final String sourceLabel;
+  final DateTime date;
+  final TimeOfDay startTime;
+  final TimeOfDay endTime;
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color accent;
 }
 
 class _EventForm extends StatefulWidget {
@@ -1069,6 +1158,8 @@ class _EventFormState extends State<_EventForm> {
       Navigator.pop(
         context,
         _CalendarActivity(
+          sourceId: widget.activity?.sourceId,
+          sourceLabel: widget.activity?.sourceLabel ?? 'Calendarcraft',
           date: _date,
           startTime: _startTime,
           endTime: _endTime,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum CalendarProvider { google, apple }
@@ -50,6 +51,9 @@ class CalendarConnectionService {
       CalendarConnectionService._();
 
   static const _connectionsKey = 'calendarcraft_calendar_connections_v1';
+  static const _demoEventsKey = 'calendarcraft_combined_demo_events_v1';
+
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
   Future<List<CalendarConnection>> connections() async {
     final prefs = await SharedPreferences.getInstance();
@@ -96,6 +100,8 @@ class CalendarConnectionService {
     );
     current.add(connection);
     await _save(prefs, current);
+    await _addDemoEvent(prefs, connection);
+    revision.value++;
     return connection;
   }
 
@@ -104,6 +110,55 @@ class CalendarConnectionService {
     final current = await connections();
     current.removeWhere((connection) => connection.id == id);
     await _save(prefs, current);
+    final encodedEvents = prefs.getString(_demoEventsKey);
+    if (encodedEvents != null) {
+      final events = (jsonDecode(encodedEvents) as List<dynamic>)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .where((event) => event['source'] != id)
+          .toList();
+      await prefs.setString(_demoEventsKey, jsonEncode(events));
+    }
+    revision.value++;
+  }
+
+  Future<List<Map<String, dynamic>>> demoEvents() async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = prefs.getString(_demoEventsKey);
+    if (encoded == null) return [];
+    final decoded = jsonDecode(encoded) as List<dynamic>;
+    return decoded
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+  Future<void> _addDemoEvent(
+    SharedPreferences prefs,
+    CalendarConnection connection,
+  ) async {
+    final encoded = prefs.getString(_demoEventsKey);
+    final events = encoded == null
+        ? <Map<String, dynamic>>[]
+        : (jsonDecode(encoded) as List<dynamic>)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+    final date = DateTime.now().add(const Duration(days: 3));
+    final providerName = connection.provider == CalendarProvider.google
+        ? 'Google Calendar'
+        : 'Apple Calendar';
+    events.add({
+      'id': 'demo_${connection.id}',
+      'source': connection.id,
+      'provider': connection.provider.name,
+      'date': DateTime(date.year, date.month, date.day).toIso8601String(),
+      'startHour': 11,
+      'startMinute': 0,
+      'endHour': 12,
+      'endMinute': 0,
+      'title': '$providerName demo event',
+      'description':
+          'Automatically combined from ${connection.email}.',
+    });
+    await prefs.setString(_demoEventsKey, jsonEncode(events));
   }
 
   Future<void> _save(
