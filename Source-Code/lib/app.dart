@@ -5,6 +5,8 @@ import 'screens/calendar_accounts_screen.dart';
 import 'screens/calendar_home_screen.dart';
 import 'screens/booking_links_screen.dart';
 import 'screens/appointment_reminders_screen.dart';
+import 'screens/application_preferences_screen.dart';
+import 'services/application_preferences_service.dart';
 import 'screens/public_booking_screen.dart';
 import 'screens/scheduling_preferences_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -19,6 +21,40 @@ class CalendarcraftApp extends StatefulWidget {
 class _CalendarcraftAppState extends State<CalendarcraftApp> {
   int _selectedIndex = 0;
   bool _showWelcome = true;
+  ApplicationPreferences _appPreferences =
+      const ApplicationPreferences();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+    ApplicationPreferencesService.instance.preferences.addListener(
+      _preferencesChanged,
+    );
+  }
+
+  @override
+  void dispose() {
+    ApplicationPreferencesService.instance.preferences.removeListener(
+      _preferencesChanged,
+    );
+    super.dispose();
+  }
+
+  Future<void> _loadPreferences() async {
+    final preferences =
+        await ApplicationPreferencesService.instance.load();
+    if (!mounted) return;
+    setState(() => _appPreferences = preferences);
+  }
+
+  void _preferencesChanged() {
+    if (!mounted) return;
+    setState(() {
+      _appPreferences =
+          ApplicationPreferencesService.instance.preferences.value;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +66,7 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
       const PublicBookingScreen(),
       const BookingLinksScreen(),
       const AppointmentRemindersScreen(),
+      const ApplicationPreferencesScreen(),
     ];
 
     return MaterialApp(
@@ -48,6 +85,11 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
           seedColor: const Color(0xFF177B86),
           brightness: Brightness.dark,
         ),
+        themeMode: _appPreferences.themeMode == 'light'
+            ? ThemeMode.light
+            : _appPreferences.themeMode == 'dark'
+                ? ThemeMode.dark
+                : ThemeMode.system,
       ),
       home: _showWelcome
           ? WelcomeScreen(
@@ -97,6 +139,11 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
                     icon: Icon(Icons.notifications_outlined),
                     selectedIcon: Icon(Icons.notifications_rounded),
                     label: 'Alerts',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.palette_outlined),
+                    selectedIcon: Icon(Icons.palette_rounded),
+                    label: 'App settings',
                   ),
                 ],
               ),

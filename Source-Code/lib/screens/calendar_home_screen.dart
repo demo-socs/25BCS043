@@ -4,12 +4,28 @@ import '../services/calendar_connection_service.dart';
 import '../services/scheduling_preferences_service.dart';
 import '../services/public_booking_service.dart';
 import '../services/appointment_reminder_service.dart';
+import '../services/application_preferences_service.dart';
 
 class CalendarHomeScreen extends StatefulWidget {
   const CalendarHomeScreen({super.key});
 
   @override
   State<CalendarHomeScreen> createState() => _CalendarHomeScreenState();
+}
+
+Future<void> _loadAppPreferences() async {
+  final preferences =
+      await ApplicationPreferencesService.instance.load();
+  if (!mounted) return;
+  setState(() => _appPreferences = preferences);
+}
+
+void _appPreferencesChanged() {
+  if (!mounted) return;
+  setState(() {
+    _appPreferences =
+        ApplicationPreferencesService.instance.preferences.value;
+  });
 }
 
 class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
@@ -21,6 +37,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       TextEditingController();
   String _searchQuery = '';
   String _categoryFilter = 'All';
+  ApplicationPreferences _appPreferences =
+      const ApplicationPreferences();
 
   static const _monthNames = [
     'January',
@@ -83,11 +101,18 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     CalendarConnectionService.instance.revision.addListener(
       _loadCombinedEvents,
     );
+    ApplicationPreferencesService.instance.preferences.removeListener(
+      _appPreferencesChanged,
+    );
     _loadCombinedEvents();
     PublicBookingService.instance.revision.addListener(
       _loadPublicBookings,
     );
     _loadPublicBookings();
+    _loadAppPreferences();
+    ApplicationPreferencesService.instance.preferences.addListener(
+      _appPreferencesChanged,
+    );
     _checkReminders();
     AppointmentReminderService.instance.revision.addListener(
       _checkReminders,
@@ -755,7 +780,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    if (todayOverview.isEmpty && upcomingOverview.isEmpty)
+                    if (!_appPreferences.showOverview)
+                      const SizedBox.shrink()
+                    else if (todayOverview.isEmpty &&
+                        upcomingOverview.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -900,6 +928,10 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                         onSelectDate: _selectDate,
                         isSameDay: _isSameDay,
                         activityDates: activityDates,
+                        weekStartsOnMonday:
+                            _appPreferences.weekStartsOnMonday,
+                        compactCalendar:
+                            _appPreferences.compactCalendar,
                       )
                     else if (_period == _CalendarPeriod.week)
                       _WeekView(
@@ -1036,12 +1068,16 @@ class _WeekView extends StatelessWidget {
   const _WeekView({
     required this.selectedDate,
     required this.activityDates,
+    required this.weekStartsOnMonday,
+    required this.compactCalendar,
     required this.onSelectDate,
     required this.isSameDay,
   });
 
   final DateTime selectedDate;
   final List<DateTime> activityDates;
+  final bool weekStartsOnMonday;
+  final bool compactCalendar;
   final ValueChanged<DateTime> onSelectDate;
   final bool Function(DateTime, DateTime) isSameDay;
 
@@ -1264,8 +1300,13 @@ class _MonthCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final monthName = _CalendarHomeScreenState._monthNames[
         displayedMonth.month - 1];
+    final weekdayLabels = weekStartsOnMonday
+        ? _CalendarHomeScreenState._weekdays
+        : const ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     final firstDay = DateTime(displayedMonth.year, displayedMonth.month, 1);
-    final leadingDays = (firstDay.weekday - 1) % 7;
+    final leadingDays = weekStartsOnMonday
+        ? (firstDay.weekday - 1) % 7
+        : firstDay.weekday % 7;
     final gridStart = firstDay.subtract(Duration(days: leadingDays));
 
     return Container(
@@ -1330,7 +1371,7 @@ class _MonthCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Row(
-            children: _CalendarHomeScreenState._weekdays
+            children: weekdayLabels
                 .map(
                   (day) => Expanded(
                     child: Center(
@@ -1353,8 +1394,8 @@ class _MonthCard extends StatelessWidget {
             itemCount: 42,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
-              mainAxisSpacing: 4,
-              crossAxisSpacing: 2,
+              mainAxisSpacing: compactCalendar ? 1 : 4,
+              crossAxisSpacing: compactCalendar ? 0 : 2,
             ),
             itemBuilder: (context, index) {
               final date = gridStart.add(Duration(days: index));
