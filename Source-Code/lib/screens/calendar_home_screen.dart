@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/calendar_connection_service.dart';
+import '../services/scheduling_preferences_service.dart';
 
 class CalendarHomeScreen extends StatefulWidget {
   const CalendarHomeScreen({super.key});
@@ -215,6 +216,8 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
   }
 
   Future<void> _showAvailabilityFinder() async {
+    final preferences =
+        await SchedulingPreferencesService.instance.load();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -222,6 +225,7 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
       builder: (context) => _AvailabilityFinder(
         initialDate: _selectedDate,
         activities: _activities,
+        preferences: preferences,
       ),
     );
   }
@@ -1131,10 +1135,12 @@ class _AvailabilityFinder extends StatefulWidget {
   const _AvailabilityFinder({
     required this.initialDate,
     required this.activities,
+    required this.preferences,
   });
 
   final DateTime initialDate;
   final List<_CalendarActivity> activities;
+  final SchedulingPreferences preferences;
 
   @override
   State<_AvailabilityFinder> createState() => _AvailabilityFinderState();
@@ -1142,13 +1148,15 @@ class _AvailabilityFinder extends StatefulWidget {
 
 class _AvailabilityFinderState extends State<_AvailabilityFinder> {
   late DateTime _date;
-  int _durationMinutes = 60;
+  late int _durationMinutes;
   List<_FreeSlot> _slots = [];
 
   @override
   void initState() {
     super.initState();
     _date = widget.initialDate;
+    _durationMinutes =
+        widget.preferences.defaultDurationMinutes;
     _findSlots();
   }
 
@@ -1169,8 +1177,18 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
 
   void _findSlots() {
     final now = DateTime.now();
-    final dayStart = DateTime(_date.year, _date.month, _date.day, 8);
-    final dayEnd = DateTime(_date.year, _date.month, _date.day, 20);
+    final dayStart = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      widget.preferences.workStartHour,
+    );
+    final dayEnd = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      widget.preferences.workEndHour,
+    );
     var cursor = dayStart;
     if (_date.year == now.year &&
         _date.month == now.month &&
@@ -1221,6 +1239,9 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
         _addSlots(slots, cursor, interval.start);
       }
       if (interval.end > cursor) cursor = interval.end;
+      cursor = cursor.add(
+        Duration(minutes: widget.preferences.bufferMinutes),
+      );
     }
     _addSlots(slots, cursor, dayEnd);
     slots.sort((a, b) {
@@ -1233,25 +1254,33 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
 
   int _convenienceScore(DateTime time) {
     final minutes = time.hour * 60 + time.minute;
-    if (minutes >= 10 * 60 && minutes <= 11 * 60 + 30) {
+    final preferredStart =
+        widget.preferences.preferredStartHour * 60;
+    final preferredEnd =
+        widget.preferences.preferredEndHour * 60;
+    if (minutes >= preferredStart && minutes <= preferredEnd) {
       return 100;
     }
-    if (minutes >= 14 * 60 && minutes <= 15 * 60 + 30) {
+    if (minutes >= preferredStart - 60 &&
+        minutes < preferredStart) {
       return 95;
     }
-    if (minutes >= 9 * 60 && minutes < 10 * 60) {
+    if (minutes >= preferredEnd &&
+        minutes <= preferredEnd + 60) {
       return 85;
     }
-    if (minutes >= 13 * 60 && minutes < 14 * 60) {
+    if (minutes >= preferredStart - 120 &&
+        minutes < preferredStart - 60) {
       return 82;
     }
-    if (minutes >= 15 * 60 + 30 && minutes <= 16 * 60 + 30) {
+    if (minutes >= preferredEnd + 60 &&
+        minutes <= preferredEnd + 120) {
       return 78;
     }
-    if (minutes >= 8 * 60 && minutes < 9 * 60) {
+    if (minutes < preferredStart - 120) {
       return 55;
     }
-    if (minutes >= 17 * 60 && minutes < 20 * 60) {
+    if (minutes > preferredEnd + 120) {
       return 45;
     }
     return 70;
@@ -1455,7 +1484,8 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
                 ),
             const SizedBox(height: 8),
             Text(
-              'Availability checks 8 AM–8 PM and avoids all scheduled activities.',
+              'Availability uses your work hours, buffer, preferred window, '
+              'and avoids all scheduled activities.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -1468,20 +1498,20 @@ class _AvailabilityFinderState extends State<_AvailabilityFinder> {
 
   String _recommendationReason(DateTime time) {
     final minutes = time.hour * 60 + time.minute;
-    if (minutes >= 10 * 60 && minutes <= 11 * 60 + 30) {
-      return 'Mid-morning focus time with fewer scheduling interruptions.';
+    final preferredStart =
+        widget.preferences.preferredStartHour * 60;
+    final preferredEnd =
+        widget.preferences.preferredEndHour * 60;
+    if (minutes >= preferredStart && minutes <= preferredEnd) {
+      return 'Inside your preferred meeting window.';
     }
-    if (minutes >= 14 * 60 && minutes <= 15 * 60 + 30) {
-      return 'Early-afternoon time that balances focus and energy.';
+    if (minutes >= preferredStart - 60 &&
+        minutes < preferredStart) {
+      return 'Close to your preferred meeting window.';
     }
-    if (minutes >= 9 * 60 && minutes < 10 * 60) {
-      return 'A calm early-morning slot to start the day.';
-    }
-    if (minutes >= 13 * 60 && minutes < 14 * 60) {
-      return 'A convenient post-lunch slot.';
-    }
-    if (minutes >= 15 * 60 + 30 && minutes <= 16 * 60 + 30) {
-      return 'A comfortable late-afternoon slot.';
+    if (minutes >= preferredEnd &&
+        minutes <= preferredEnd + 60) {
+      return 'Just after your preferred meeting window.';
     }
     return 'An open slot with a convenient balance of timing.';
   }

@@ -1,0 +1,85 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'screens/account_screen.dart';
+import 'screens/calendar_accounts_screen.dart';
+import 'screens/calendar_home_screen.dart';
+import 'screens/scheduling_preferences_screen.dart';
+import 'screens/welcome_screen.dart';
+
+class CalendarcraftApp extends StatefulWidget {
+  const CalendarcraftApp({super.key});
+
+  @override
+  State<CalendarcraftApp> createState() => _CalendarcraftAppState();
+}
+
+class _CalendarcraftAppState extends State<CalendarcraftApp> {
+  int _selectedIndex = 0;
+  bool _showWelcome = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final destinations = <Widget>[
+      const CalendarHomeScreen(),
+      const CalendarAccountsScreen(),
+      const AccountScreen(),
+      const SchedulingPreferencesScreen(),
+    ];
+
+    return MaterialApp(
+      title: 'Calendarcraft',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF177B86),
+          brightness: Brightness.light,
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF177B86),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: _showWelcome
+          ? WelcomeScreen(
+              onGetStarted: () => setState(() => _showWelcome = false),
+            )
+          : Scaffold(
+              body: IndexedStack(
+                index: _selectedIndex,
+                children: destinations,
+              ),
+              bottomNavigationBar: NavigationBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (index) =>
+                    setState(() => _selectedIndex = index),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month_rounded),
+                    label: 'Calendar',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.link_outlined),
+                    selectedIcon: Icon(Icons.link_rounded),
+                    label: 'Calendars',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded),
+                    selectedIcon: Icon(Icons.person_rounded),
+                    label: 'Account',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.tune_outlined),
+                    selectedIcon: Icon(Icons.tune_rounded),
+                    label: 'Preferences',
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
