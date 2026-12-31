@@ -613,6 +613,35 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
     final activityDates =
         _activities.map((activity) => activity.date).toList();
     final periodTitle = _periodTitle();
+    final overviewActivities = _activities
+        .map(
+          (activity) => _OverviewActivity(
+            activity: activity,
+            start: DateTime(
+              activity.date.year,
+              activity.date.month,
+              activity.date.day,
+              activity.startTime.hour,
+              activity.startTime.minute,
+            ),
+          ),
+        )
+        .where((item) => item.start.isAfter(now) ||
+            _isSameDay(item.activity.date, today))
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final todayOverview = overviewActivities
+        .where(
+          (item) => _isSameDay(item.activity.date, today),
+        )
+        .take(3)
+        .toList();
+    final upcomingOverview = overviewActivities
+        .where(
+          (item) => !_isSameDay(item.activity.date, today),
+        )
+        .take(3)
+        .toList();
 
     return Scaffold(
       body: SafeArea(
@@ -699,6 +728,43 @@ class _CalendarHomeScreenState extends State<CalendarHomeScreen> {
                       icon: const Icon(Icons.self_improvement_rounded),
                       label: const Text('Reserve focus time'),
                     ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Today & upcoming',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (todayOverview.isEmpty && upcomingOverview.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Text(
+                          'No upcoming activities. Your schedule is clear.',
+                          style: TextStyle(color: colors.onSurfaceVariant),
+                        ),
+                      )
+                    else
+                      Column(
+                        children: [
+                          for (final item in todayOverview)
+                            _OverviewCard(
+                              item: item,
+                              label: 'Today',
+                            ),
+                          for (final item in upcomingOverview)
+                            _OverviewCard(
+                              item: item,
+                              label: _activityDateLabel(
+                                item.activity.date,
+                              ),
+                            ),
+                        ],
+                      ),
                     const SizedBox(height: 24),
                     SegmentedButton<_CalendarPeriod>(
                       segments: const [
@@ -1262,6 +1328,90 @@ class _MonthCard extends StatelessWidget {
                 ),
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverviewActivity {
+  const _OverviewActivity({
+    required this.activity,
+    required this.start,
+  });
+
+  final _CalendarActivity activity;
+  final DateTime start;
+}
+
+class _OverviewCard extends StatelessWidget {
+  const _OverviewCard({
+    required this.item,
+    required this.label,
+  });
+
+  final _OverviewActivity item;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final activity = item.activity;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: activity.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(activity.icon, color: activity.accent, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  activity.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$label · ${_formatTime(activity.startTime)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: activity.accent.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              activity.sourceLabel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: activity.accent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ],
       ),
