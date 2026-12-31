@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/account_screen.dart';
 import 'screens/calendar_accounts_screen.dart';
 import 'screens/calendar_home_screen.dart';
+import 'screens/booking_links_screen.dart';
 import 'screens/public_booking_screen.dart';
 import 'screens/scheduling_preferences_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -26,6 +27,7 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
       const AccountScreen(),
       const SchedulingPreferencesScreen(),
       const PublicBookingScreen(),
+      const BookingLinksScreen(),
     ];
 
     return MaterialApp(
@@ -83,6 +85,11 @@ class _CalendarcraftAppState extends State<CalendarcraftApp> {
                     icon: Icon(Icons.event_available_outlined),
                     selectedIcon: Icon(Icons.event_available_rounded),
                     label: 'Book',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.link_outlined),
+                    selectedIcon: Icon(Icons.link_rounded),
+                    label: 'Links',
                   ),
                 ],
               ),
